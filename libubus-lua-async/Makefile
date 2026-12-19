@@ -58,20 +58,26 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libubus-lua-async
-PKG_VERSION:=2026.06.28~24864e78
-# 2: the source is the same commit, only our patch set changed — 110- came
-# along and the module gained read_fd, close_fd and blob_decode. PKG_VERSION
-# names the upstream commit and must not move for that; PKG_RELEASE is what
-# says the package built from it is a different package. Without bumping it,
-# opkg on a device sees the same version string and never installs the new one,
-# and two builds that call themselves the same thing hold different code.
-PKG_RELEASE:=2
+PKG_VERSION:=2026.11.23~faa929a7
+# PKG_RELEASE counts changes to our patch set on the same source commit; it
+# goes back to 1 when PKG_VERSION moves. It must move when only the patches
+# change: opkg/apk on a device sees the same version string otherwise and never
+# installs the new one.
+#
+# Pinned to the ubus of openwrt.git main (snapshot). openwrt-25.12 still pins
+# 24864e78 (2026-06-28): its build gets a module from a newer source than its
+# libubus. Checked for faa929a7: lua/ compiles against the libubus.h of the
+# source, which only gained a field at the end of struct ubus_context and new
+# functions; the module holds the context by pointer only and calls none of
+# them, so it loads against the older libubus. Still a mismatch, and the first
+# place to look if ubus.so misbehaves on 25.12.
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://git.openwrt.org/project/ubus.git
-PKG_SOURCE_DATE:=2026-06-28
-PKG_SOURCE_VERSION:=24864e7840b3a02a9ef76284a373f6b2f00b8a9b
-PKG_MIRROR_HASH:=84666618e7b4a260cd900248a6e3af930ac51011ab7019086986d62c7b7a2172
+PKG_SOURCE_DATE:=2026-11-23
+PKG_SOURCE_VERSION:=faa929a7e720815e972768ce1bb04c4e572a1332
+PKG_MIRROR_HASH:=ae6c432899c2f66c150f9fb68b83f631807d280bccc8142ceab73ec925d34760
 
 PKG_LICENSE:=LGPL-2.1
 PKG_MAINTAINER:=Andre Valentin <avalentin@marcant.net>

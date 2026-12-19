@@ -48,6 +48,7 @@ priority=28, source=1, time=1787514663721}, and close_fd returns true.
 Signed-off-by: Andre Valentin <avalentin@marcant.net>
 ---
 diff --git a/lua/ubus.c b/lua/ubus.c
+index 71ccc81..7e81e5f 100644
 --- a/lua/ubus.c
 +++ b/lua/ubus.c
 @@ -15,6 +15,9 @@
@@ -60,7 +61,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  #include <libubus.h>
  #include <libubox/blobmsg.h>
  #include <libubox/blobmsg_json.h>
-@@ -736,6 +739,8 @@
+@@ -767,6 +770,8 @@ struct ubus_lua_async_call {
  	struct ubus_context *ctx;
  	int cb_ref;
  	int result_ref;
@@ -69,7 +70,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  	bool done;
  };
  
-@@ -762,19 +767,37 @@
+@@ -793,19 +798,37 @@ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
  			lua_pushnil(L);
  		}
  		lua_pushinteger(L, status);
@@ -108,7 +109,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  	}
  
  	lua_getglobal(L, "__ubus_cb_async");
-@@ -805,6 +828,30 @@
+@@ -836,6 +859,30 @@ ubus_lua_async_data_cb(struct ubus_request *req, int type, struct blob_attr *msg
  	lua_pop(L, 1);
  }
  
@@ -139,7 +140,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  static void
  ubus_lua_async_complete_cb(struct ubus_request *req, int ret)
  {
-@@ -868,6 +915,7 @@
+@@ -899,6 +946,7 @@ ubus_lua_call_async(lua_State *L)
  	}
  	call->ctx = c->ctx;
  	call->result_ref = LUA_NOREF;
@@ -147,7 +148,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  
  	rv = ubus_invoke_async(c->ctx, id, func, c->buf.head, &call->req);
  	if (rv != UBUS_STATUS_OK) {
-@@ -884,6 +932,7 @@
+@@ -915,6 +963,7 @@ ubus_lua_call_async(lua_State *L)
  	lua_pop(L, 1);
  
  	call->req.data_cb = ubus_lua_async_data_cb;
@@ -155,7 +156,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  	call->req.complete_cb = ubus_lua_async_complete_cb;
  	call->timeout.cb = ubus_lua_async_timeout_cb;
  	if (timeout > 0)
-@@ -896,6 +945,137 @@
+@@ -927,6 +976,137 @@ ubus_lua_call_async(lua_State *L)
  }
  
  
@@ -293,7 +294,7 @@ diff --git a/lua/ubus.c b/lua/ubus.c
  static void
  ubus_event_handler(struct ubus_context *ctx, struct ubus_event_handler *ev,
  			const char *type, struct blob_attr *msg)
-@@ -1150,6 +1330,9 @@
+@@ -1181,6 +1361,9 @@ static const luaL_Reg ubus[] = {
  	{ "signatures", ubus_lua_signatures },
  	{ "call", ubus_lua_call },
  	{ "call_async", ubus_lua_call_async },
