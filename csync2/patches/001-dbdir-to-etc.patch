@@ -1,0 +1,24 @@
+diff -uNrp csync2-2.0/csync2.c csync2-2.0x/csync2.c
+--- csync2-2.0/csync2.c	2016-01-14 18:10:11.000000000 +0100
++++ csync2-2.0x/csync2.c	2016-01-14 20:40:21.462400811 +0100
+@@ -196,7 +196,7 @@ PACKAGE_STRING " - cluster synchronizati
+ "\n"
+ "Database switches:\n"
+ "	-D database-dir or url\n"
+-"		default: /var/lib/csync2\n"
++"		default: /etc/csync2/database\n"
+ "		Absolute path: use sqlite database in that directory\n"
+ "	    URLs:\n"
+ "		sqlite:///some/path[/database.db3]\n"
+diff -uNrp csync2-2.0/Makefile.am csync2-2.0x/Makefile.am
+--- csync2-2.0/Makefile.am	2016-01-14 18:10:11.000000000 +0100
++++ csync2-2.0x/Makefile.am	2016-01-14 20:39:21.582444346 +0100
+@@ -76,7 +76,7 @@ if PRIVATE_LIBRSYNC
+   LIBS += -lprivatersync
+ endif
+ 
+-AM_CPPFLAGS  = -D'DBDIR="$(localstatedir)/lib/csync2"'
++AM_CPPFLAGS  = -D'DBDIR="$(sysconfdir)/database"'
+ AM_CPPFLAGS += -D'ETCDIR="$(sysconfdir)"'
+ 
+ install-data-local:
