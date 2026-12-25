@@ -9,12 +9,12 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=snapcast-mptcp
 PKG_VERSION:=0.35.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/ddimension/snapcast.git
-PKG_SOURCE_VERSION:=507274b90f559ed76b8b46537bf1d7e8c512579b
-PKG_MIRROR_HASH:=5b5b371463feba03e0c918584c6a078303b214057938f7072ea668e34655d042
+PKG_SOURCE_VERSION:=83d8da4588788af793c72bcf78f6b23bd74b67d0
+PKG_MIRROR_HASH:=9c6556691aabefd5b4f05412587066be299e964f9ab8be69dd9fa2d8387497da
 
 PKG_MAINTAINER:=Szabolcs Hubai <szab.hu@gmail.com>, David Andreoletti <david@andreoletti.net>
 PKG_LICENSE:=GPL-3.0-or-later
