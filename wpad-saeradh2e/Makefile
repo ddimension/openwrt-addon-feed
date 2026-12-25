@@ -3,14 +3,16 @@
 # Copyright (C) 2006-2021 OpenWrt.org
 #
 # wpad-saeradh2e — the full/OpenSSL wpad from OpenWrt's hostapd package with
-# our SAE-over-RADIUS patches (810-815) applied on top.
+# our patches (x810-x817: SAE over RADIUS, STA info, driver flags) on top.
 #
 # This is a trimmed mirror of package/network/services/hostapd: everything
 # that is not the wpad-full-openssl variant has been dropped, and the build
 # variant is wired in directly instead of being derived from BUILD_VARIANT.
-# The source pin and the 62 OpenWrt patches are unchanged from that package,
-# so re-syncing means copying patches/, src/, files/ over and keeping the
-# 81x-* patches.
+# The source pin and the OpenWrt patches are unchanged from that package,
+# so re-syncing means copying patches/, src/, files/ over and keeping our
+# x8xx-* patches. They carry an x so that they sort after every numbered
+# upstream patch (the build applies 'ls | sort'): upstream uses 800-999 itself.
+# Last sync: openwrt.git 514ed9c98e (2026-12-19).
 #
 # The package conflicts with every hostapd/wpa_supplicant provider of the base
 # package and provides the same virtuals, so it is installed in place of wpad.
@@ -19,13 +21,13 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wpad-saeradh2e
-PKG_RELEASE:=3
+PKG_RELEASE:=1
 
 PKG_SOURCE_URL:=https://w1.fi/hostap.git
 PKG_SOURCE_PROTO:=git
-PKG_SOURCE_DATE:=2026-08-07
-PKG_SOURCE_VERSION:=831364bf02710ad09c2f27d3efa92abeeb5634c0
-PKG_MIRROR_HASH:=4a88e435103b4a2ce04fab6ac56bad1cac8f37281103f34317ee641ec22282ec
+PKG_SOURCE_DATE:=2026-12-03
+PKG_SOURCE_VERSION:=96e58eab7e597c0e4ba5cc5a931df9b4b20057e6
+PKG_MIRROR_HASH:=2962d245922f37dd5e264f1685e43a6c7511310738cae820afd828dfeb2f0ffa
 
 PKG_MAINTAINER:=Andre Valentin <avalentin@marcant.net>
 PKG_LICENSE:=BSD-3-Clause
@@ -43,6 +45,17 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_WPA_ENABLE_WEP
 
 PKG_BUILD_FLAGS:=gc-sections lto
+PKG_BUILD_DEPENDS:=mac80211
+
+# Since the sync with openwrt.git ce22f3ba6c..58490636f5 the nl80211 header is
+# not carried in src/ any more but taken from the mac80211 package.
+#
+# The mac80211 of openwrt-25.12 (backports 6.18) is too old for this hostapd:
+# its header lacks symbols the source and the patches use. There the build takes
+# files/nl80211.h, the header of openwrt.git main (backports 7.2 + patches,
+# cf35f8e669). The numbers of all symbols both headers have are the same.
+# Renew the copy with every sync.
+NL80211_UAPI:=$(STAGING_DIR)/usr/include/mac80211/uapi/linux/nl80211.h
 
 # Fixed variant: the full feature set, OpenSSL crypto. The basic/mini configs
 # set CONFIG_NO_RADIUS=y, which would compile our patches out entirely, and
@@ -57,6 +70,12 @@ include $(INCLUDE_DIR)/package.mk
 TARGET_LDFLAGS_C:=$(TARGET_LDFLAGS)
 
 STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(CONFIG_WPA_MSG_MIN_PRIORITY)
+
+# The build tracks no header dependencies, so a changed nl80211.h must
+# rebuild every object through a new configure stamp.
+ifneq ($(wildcard $(NL80211_UAPI)),)
+  STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(shell $(MKHASH) md5 $(NL80211_UAPI))
+endif
 
 # Every radio capability forced on, rather than derived from the
 # CONFIG_DRIVER_11??_SUPPORT symbols the stock package follows.
@@ -200,7 +219,7 @@ define Package/wpad-saeradh2e
   CATEGORY:=Network
   SUBMENU:=WirelessAPD
   TITLE:=IEEE 802.1x Auth/Supplicant (OpenSSL full, SAE over RADIUS)
-  DEPENDS:=$(DRV_DEPENDS) +hostapd-common $(CORE_DEPENDS) $(OPENSSL_DEPENDS)
+  DEPENDS:=$(DRV_DEPENDS) +hostapd-common +wifi-scripts $(CORE_DEPENDS) $(OPENSSL_DEPENDS)
   USERID:=network=101:network=101
   URL:=https://w1.fi/
   PROVIDES:=hostapd wpa-supplicant
@@ -223,6 +242,11 @@ endef
 
 define Build/Configure
 	$(Build/Configure/rebuild)
+	if grep -q NL80211_IFTYPE_PD $(NL80211_UAPI); then \
+		$(CP) $(NL80211_UAPI) $(PKG_BUILD_DIR)/src/drivers/nl80211_copy.h; \
+	else \
+		$(CP) ./files/nl80211.h $(PKG_BUILD_DIR)/src/drivers/nl80211_copy.h; \
+	fi
 	$(CP) ./files/hostapd-full.config $(PKG_BUILD_DIR)/hostapd/.config
 	$(CP) ./files/wpa_supplicant-full.config $(PKG_BUILD_DIR)/wpa_supplicant/.config
 endef
