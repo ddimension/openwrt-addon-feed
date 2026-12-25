@@ -17,8 +17,8 @@ after source changes, from committed state:
 cd ~/projects/heatingrod-controller
 git archive --format=tar --prefix=heatingrod-3.0.0/ HEAD \
   Cargo.toml Cargo.lock .gitignore README.md crates tools vendor config plan systemd tests-py \
-  | xz > ~/projects/ddimension-openwrt-repo/heatingrod/files/heatingrod-3.0.0.tar.xz
-sha256sum ~/projects/ddimension-openwrt-repo/heatingrod/files/heatingrod-3.0.0.tar.xz
+  | xz > ~/projects/ddimension-openwrt-addon-feed/heatingrod/files/heatingrod-3.0.0.tar.xz
+sha256sum ~/projects/ddimension-openwrt-addon-feed/heatingrod/files/heatingrod-3.0.0.tar.xz
 # -> PKG_HASH in the Makefile, and PKG_RELEASE+1 so devices upgrade
 #    (a new PKG_VERSION renames the tarball and the --prefix with it)
 ```
@@ -28,9 +28,8 @@ sha256sum ~/projects/ddimension-openwrt-repo/heatingrod/files/heatingrod-3.0.0.t
 all untracked — cannot end up in the package. The explicit path list leaves
 out `docs/`, `grafana/`, `LICENSE`, `CLAUDE.md` and `rust-toolchain.toml`,
 the last one deliberately: the SDK's cargo is not rustup-managed and would try
-to download the pinned toolchain. The bundled tarball predates
-`config/production.example.yaml`, so the first regeneration changes
-`PKG_HASH` even without a source change.
+to download the pinned toolchain. The bundled tarball is `29e5a9a`
+(2026-10-29).
 
 Changes to this package follow the feed's rules (`CLAUDE.md` at the feed
 root): commit on `main`; `stable` gets it with the next release.

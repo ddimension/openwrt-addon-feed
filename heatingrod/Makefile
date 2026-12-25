@@ -6,14 +6,14 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=heatingrod
 PKG_VERSION:=3.0.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 # Bundled source tarball of the rust/ workspace (see files/ + the
 # make-src-tarball instructions in the heatingrod repository). No URL:
 # the source is unpacked straight from files/ like qfirehose does.
 PKG_SOURCE_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_TOPDIR:=$(PKG_NAME)-$(PKG_VERSION)
-PKG_HASH:=bb3defdef6cc296a5b42a0fd0a4a439ade34515b8b4779c6d7d03586ae133450
+PKG_HASH:=46c4a30f3d8d68def349491fa253bbc770d0a901552c82fb79cedefac8f6d063
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Andre Valentin <avalentin@marcant.net>
