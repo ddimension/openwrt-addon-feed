@@ -9,19 +9,19 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luacurl
 PKG_VERSION:=0.3.13
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_MAINTAINER:=A. Valentin <avalentin@marcant.net>
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/Lua-cURL/Lua-cURLv3.git
-PKG_SOURCE_VERSION:=833e87c830bed05fe3910a33f573c202a48ba6d4
+PKG_SOURCE_VERSION:=9f8b6dba8b5ef1b26309a571ae75cda4034279e5
 PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
 # The source version belongs in the tarball name: without it a version bump
 # that keeps PKG_VERSION would reuse the stale tarball sitting in dl/.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(PKG_SOURCE_VERSION).tar.gz
-PKG_MIRROR_HASH:=b97dae6d76ba09340ec95ecd8aabe6fff8c417ee52347bc3359a8b0a3817ec49
+PKG_MIRROR_HASH:=e24b43b3e98c9e0ab8ef28b2f93487a15c18b4cb7829a59afdfd489ebbe7750b
 
 PKG_BUILD_FLAGS:=gc-sections lto
 
