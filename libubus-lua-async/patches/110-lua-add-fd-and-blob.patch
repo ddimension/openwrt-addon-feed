@@ -1,54 +1,78 @@
 From: Andre Valentin <avalentin@marcant.net>
 Subject: [PATCH] lua: hand out the descriptor a request answered with, and let lua use it
 
-A ubus method may answer with a file descriptor instead of with data. 'log read'
-with stream:true is the case this exists for: the log is written down a pipe
-rather than returned, and `ubus call log read '{"stream":true}'` prints nothing
-because the CLI does not render one. libubus has carried the mechanism all
-along — libubus.h ubus_fd_handler_t, req->fd_cb, and ubus_process_req_msg()
-closes the descriptor itself if no handler claims it.
+A ubus method may answer with a file descriptor instead of with data.
+'log read' with stream:true is the case this exists for: logd writes the
+log down a pipe rather than returning it, which is why
+`ubus call log read '{"stream":true}'` prints nothing — the CLI does not
+render one. libubus has carried the mechanism all along: libubus.h
+ubus_fd_handler_t, req->fd_cb, and ubus_process_req_msg() closes the
+descriptor itself when no handler claims it.
 
 call_async() now claims it and passes it to the callback as a third value.
-Third value rather than a second callback because Lua discards extra arguments:
-every existing cb(result, status) keeps working, and one that wants the
-descriptor takes cb(result, status, fd).
+Third value rather than a second callback because Lua discards extra
+arguments: every existing cb(result, status) keeps working unchanged, and
+one that wants the descriptor takes cb(result, status, fd).
 
-A descriptor is of no use to Lua on its own, and this is not a matter of taste.
-On the access points this was written for there is no posix, no nixio and no
-lfs — checked on the fleet, not assumed — and luasocket, which is there, cannot
-wrap a descriptor either. io.* wants a FILE*. So a fd handed to Lua and nothing
-else would be a number nobody could read from, close, or make sense of. Three
-small functions come with it:
+The descriptor comes as an object, not as a bare number: a callback that
+takes only (result, status), or raises before it gets to close it, would
+otherwise leak it for the life of the process. The object closes it when
+it is collected, and has :getfd(), which is what uloop.fd_add() asks of a
+userdata (get_sock_fd() in libubox lua/uloop.c), so it can be watched as
+it is; uloop.fd_add() keeps a reference to it while it does. uloop watches
+the number, though, so a watch has to be deleted before the object is
+closed.
 
-  ubus.read_fd(fd [, bytes])  bytes, or nil plus 'eof' or 'again'. Never
-                              blocks: the descriptor is put into non-blocking
-                              mode on first use, which is what any reader driven
-                              by uloop wants.
-  ubus.close_fd(fd)           because whoever is handed one has to close it.
-  ubus.blob_decode(buffer)    one blob attribute out of a byte string, with the
-                              number of bytes it used.
+A descriptor on its own is of no use to Lua, and not for want of taste.
+io.* wants a FILE*; posix, nixio and lfs are on none of the OpenWrt
+devices this was written for, and luasocket, which is there, cannot wrap
+a descriptor either. Handing out a descriptor nobody can read from or
+close would be a feature in name only, so this comes with it (read_fd and
+close_fd take the object or a plain number):
 
-blob_decode is there because the stream is not text. logd writes blob
-attributes, each length prefixed and already carrying its fields — measured on
-an access point, 116 bytes holding msg, id, priority, source and time. That is
-better than the rendered syslog line, which would have to be picked apart with a
-regular expression, and the id is a sequence number, so a reader can tell that
-it missed something. It is only unusable from Lua, which has no idea what a blob
-is. Framing belongs in C because the format does; buffering stays in Lua, where
-a growing string is the whole of it.
+  fd:read([bytes]), ubus.read_fd(fd [, bytes])
+                              the bytes, or nil plus 'eof' or 'again'.
+                              Never blocks: the descriptor is put into
+                              non-blocking mode on first use, which is
+                              what a reader driven by uloop wants — a
+                              spurious wakeup then costs an EAGAIN rather
+                              than a stalled process.
+  fd:close(), ubus.close_fd(fd)
+                              releases it before the collector would;
+                              a second close answers false.
+  ubus.blob_decode(buffer)    one blob attribute out of a byte string,
+                              with the number of bytes it consumed.
 
-uloop needs nothing: libubox/lua/uloop.c get_sock_fd() already accepts a bare
-number, so uloop.fd_add(fd, cb, ULOOP_READ) works as it stands.
+blob_decode is needed because the stream is not text. logd writes blob
+attributes, each length prefixed and already carrying its fields: on an
+access point a record is 116 bytes holding msg, id, priority, source and
+time. That is better than the rendered syslog line, which would have to
+be taken apart again with a regular expression, and id is a sequence
+number, so a reader can tell when it has missed something. Framing
+belongs in C because the format does; buffering stays in Lua, where a
+growing string is the whole of it.
 
-Measured end to end on an OpenWrt 25.12 access point: call_async('log','read',
-{stream=true,lines=0}) delivers fd 7, uloop reports it readable, read_fd returns
-the bytes, blob_decode turns them into {id=10544, msg='fdtest: blob test eins',
-priority=28, source=1, time=1787514663721}, and close_fd returns true.
+uloop needs no change: uloop.fd_add(fd, cb, ULOOP_READ) works as it
+stands.
 
-Signed-off-by: Andre Valentin <avalentin@marcant.net>
+Measured end to end on OpenWrt 25.12, with the descriptor still handed
+out as a number: call_async('log', 'read', {stream = true, lines = 0})
+delivers fd 7, uloop reports it readable, read_fd returns the bytes,
+blob_decode turns them into {id = 10544, msg = 'fdtest: blob test eins',
+priority = 28, source = 1, time = 1787514663721}, and close_fd returns
+true. The object form is tested on the host against a peer that answers
+with a pipe (valgrind --track-fds): read through uloop to 'eof', closed
+by :close(), and closed by the collector when the callback ignores it.
+blob_decode of a record whose encoded length is below the header size
+answers nil, 'invalid'.
+
+Signed-off-by: André Valentin <avalentin@marcant.net>
 ---
+ lua/ubus.c | 304 ++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 299 insertions(+), 5 deletions(-)
+
 diff --git a/lua/ubus.c b/lua/ubus.c
-index 71ccc81..7e81e5f 100644
+index cd58f27..3540b5a 100644
 --- a/lua/ubus.c
 +++ b/lua/ubus.c
 @@ -15,6 +15,9 @@
@@ -61,8 +85,16 @@ index 71ccc81..7e81e5f 100644
  #include <libubus.h>
  #include <libubox/blobmsg.h>
  #include <libubox/blobmsg_json.h>
-@@ -767,6 +770,8 @@ struct ubus_lua_async_call {
- 	struct ubus_context *ctx;
+@@ -24,6 +27,7 @@
+ 
+ #define MODNAME		"ubus"
+ #define METANAME	MODNAME ".meta"
++#define FDMETANAME	MODNAME ".fd"
+ 
+ static lua_State *state;
+ 
+@@ -799,9 +803,107 @@ struct ubus_lua_async_call {
+ 	struct list_head list;
  	int cb_ref;
  	int result_ref;
 +	int fd;
@@ -70,7 +102,106 @@ index 71ccc81..7e81e5f 100644
  	bool done;
  };
  
-@@ -793,19 +798,37 @@ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
++/*
++ * The descriptor a request answered with, as a Lua object.
++ *
++ * Not a bare number: a callback that takes only (result, status), or raises
++ * before it gets to close one, would leak it for the life of the process. The
++ * object closes it when it is collected, and :getfd() is what uloop.fd_add()
++ * asks of a userdata (get_sock_fd() in libubox lua/uloop.c), so it can be
++ * watched as it is. uloop.fd_add() keeps a reference to it, so it is not
++ * collected while it is being watched.
++ *
++ * uloop watches the number, not the object: delete the watch before :close(),
++ * or uloop goes on polling a descriptor that is closed, or by then reused for
++ * something else.
++ */
++struct ubus_lua_fd {
++	int fd;
++};
++
++/* luaL_testudata() is Lua 5.2; this binding builds against 5.1 */
++static struct ubus_lua_fd *
++ubus_lua_test_fd(lua_State *L, int idx)
++{
++	struct ubus_lua_fd *f = lua_touserdata(L, idx);
++	bool match = false;
++
++	if (f && lua_getmetatable(L, idx)) {
++		luaL_getmetatable(L, FDMETANAME);
++		match = lua_rawequal(L, -1, -2);
++		lua_pop(L, 2);
++	}
++
++	return match ? f : NULL;
++}
++
++/*
++ * ubus.read_fd(fd) and conn:read_fd(fd) are the same function, so the
++ * descriptor is the first argument or the second.
++ */
++static int
++ubus_lua_fd_index(lua_State *L)
++{
++	return (lua_isnumber(L, 1) || ubus_lua_test_fd(L, 1)) ? 1 : 2;
++}
++
++static void
++ubus_lua_push_fd(lua_State *L, int fd)
++{
++	struct ubus_lua_fd *f = lua_newuserdata(L, sizeof(*f));
++
++	f->fd = fd;
++	luaL_getmetatable(L, FDMETANAME);
++	lua_setmetatable(L, -2);
++}
++
++/* a descriptor argument: an fd object, or a plain number */
++static int
++ubus_lua_fd_arg(lua_State *L, int idx)
++{
++	struct ubus_lua_fd *f = ubus_lua_test_fd(L, idx);
++
++	if (f)
++		return f->fd;
++
++	return luaL_checkint(L, idx);
++}
++
++static int
++ubus_lua_fd_close(lua_State *L, int idx)
++{
++	struct ubus_lua_fd *f = ubus_lua_test_fd(L, idx);
++	int fd = f ? f->fd : luaL_checkint(L, idx);
++
++	if (fd < 0)
++		return -1;
++	if (f)
++		f->fd = -1;
++
++	return close(fd);
++}
++
++static int
++ubus_lua_fd_gc(lua_State *L)
++{
++	ubus_lua_fd_close(L, 1);
++
++	return 0;
++}
++
++static int
++ubus_lua_fd_getfd(lua_State *L)
++{
++	lua_pushinteger(L, ubus_lua_fd_arg(L, 1));
++
++	return 1;
++}
++
+ static void
+ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
+ {
+@@ -827,6 +929,16 @@ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
  			lua_pushnil(L);
  		}
  		lua_pushinteger(L, status);
@@ -81,21 +212,23 @@ index 71ccc81..7e81e5f 100644
 +		 * parameter. nil where there was none.
 +		 */
 +		if (call->have_fd)
-+			lua_pushinteger(L, call->fd);
++			ubus_lua_push_fd(L, call->fd);
 +		else
 +			lua_pushnil(L);
  
  		/*
  		 * pcall, not call: this runs from a uloop callback, and an error
- 		 * thrown out of here would longjmp past libubus' own bookkeeping
+@@ -834,7 +946,7 @@ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
  		 * and take the process with it.
  		 */
+ 		ubus_lua_cb_depth++;
 -		if (lua_pcall(L, 2, 0, 0) != 0) {
 +		if (lua_pcall(L, 3, 0, 0) != 0) {
  			fprintf(stderr, "ubus: async callback failed: %s\n",
  				lua_tostring(L, -1));
  			lua_pop(L, 1);
- 		}
+@@ -842,6 +954,14 @@ ubus_lua_async_finish(struct ubus_lua_async_call *call, int status)
+ 		ubus_lua_cb_depth--;
  	} else {
  		lua_pop(L, 1);
 +
@@ -109,7 +242,16 @@ index 71ccc81..7e81e5f 100644
  	}
  
  	lua_getglobal(L, "__ubus_cb_async");
-@@ -836,6 +859,30 @@ ubus_lua_async_data_cb(struct ubus_request *req, int type, struct blob_attr *msg
+@@ -859,6 +979,8 @@ ubus_lua_async_drop(lua_State *L, struct ubus_lua_async_call *call)
+ 	uloop_timeout_cancel(&call->timeout);
+ 	ubus_abort_request(call->ctx, &call->req);
+ 	list_del(&call->list);
++	if (call->have_fd && call->fd >= 0)
++		close(call->fd);
+ 
+ 	lua_getglobal(L, "__ubus_cb_async");
+ 	luaL_unref(L, -1, call->cb_ref);
+@@ -893,6 +1015,30 @@ ubus_lua_async_data_cb(struct ubus_request *req, int type, struct blob_attr *msg
  	lua_pop(L, 1);
  }
  
@@ -140,7 +282,24 @@ index 71ccc81..7e81e5f 100644
  static void
  ubus_lua_async_complete_cb(struct ubus_request *req, int ret)
  {
-@@ -899,6 +946,7 @@ ubus_lua_call_async(lua_State *L)
+@@ -913,10 +1059,12 @@ ubus_lua_async_timeout_cb(struct uloop_timeout *t)
+  * conn:call_async(object, method, params, callback [, timeout_seconds])
+  *
+  * Returns true when the request is on its way. The callback is invoked exactly
+- * once, from uloop, with (result_or_nil, status); status is UBUS_STATUS_OK on
+- * success and UBUS_STATUS_TIMEOUT when the deadline passed. The exception is a
+- * connection closed or collected first: its pending calls are dropped without
+- * a callback.
++ * once, from uloop, with (result_or_nil, status, fd_or_nil); status is
++ * UBUS_STATUS_OK on success and UBUS_STATUS_TIMEOUT when the deadline passed.
++ * The exception is a connection closed or collected first: its pending calls
++ * are dropped without a callback. fd is the descriptor object described
++ * above; it closes itself when it is collected, and :close() releases it
++ * earlier.
+  */
+ static int
+ ubus_lua_call_async(lua_State *L)
+@@ -972,6 +1120,7 @@ ubus_lua_call_async(lua_State *L)
  	}
  	call->ctx = c->ctx;
  	call->result_ref = LUA_NOREF;
@@ -148,15 +307,15 @@ index 71ccc81..7e81e5f 100644
  
  	rv = ubus_invoke_async(c->ctx, id, func, c->buf.head, &call->req);
  	if (rv != UBUS_STATUS_OK) {
-@@ -915,6 +963,7 @@ ubus_lua_call_async(lua_State *L)
+@@ -988,6 +1137,7 @@ ubus_lua_call_async(lua_State *L)
  	lua_pop(L, 1);
  
  	call->req.data_cb = ubus_lua_async_data_cb;
 +	call->req.fd_cb = ubus_lua_async_fd_cb;
  	call->req.complete_cb = ubus_lua_async_complete_cb;
  	call->timeout.cb = ubus_lua_async_timeout_cb;
- 	if (timeout > 0)
-@@ -927,6 +976,137 @@ ubus_lua_call_async(lua_State *L)
+ 	list_add(&call->list, &c->async_calls);
+@@ -1001,6 +1151,140 @@ ubus_lua_call_async(lua_State *L)
  }
  
  
@@ -190,12 +349,16 @@ index 71ccc81..7e81e5f 100644
 +		lua_pushstring(L, "incomplete");
 +		return 2;
 +	}
-+	need = blob_pad_len(attr);
-+	if (need < sizeof(struct blob_attr)) {
++	/*
++	 * The raw length, not the padded one: an encoded length of 1 to 3 pads
++	 * up to 4 and would pass, and blob_len() would then underflow.
++	 */
++	if (blob_raw_len(attr) < sizeof(struct blob_attr)) {
 +		lua_pushnil(L);
 +		lua_pushstring(L, "invalid");
 +		return 2;
 +	}
++	need = blob_pad_len(attr);
 +	if (len < need) {
 +		lua_pushnil(L);
 +		lua_pushstring(L, "incomplete");
@@ -211,10 +374,8 @@ index 71ccc81..7e81e5f 100644
 +/*
 + * ubus.read_fd(fd [, bytes]) — read from a descriptor a callback was handed.
 + *
-+ * Lua on an OpenWrt access point has no way to do this on its own. io.* wants a
-+ * FILE*, and posix, nixio and lfs are on none of the devices in this fleet —
-+ * checked, not assumed; luasocket is there and cannot wrap a descriptor
-+ * either. Without this the fd delivered above is a number nobody can use.
++ * Plain Lua has no way to do this: io.* wants a FILE*, and the libraries that
++ * can wrap a descriptor (posix, nixio) are optional packages. Also fd:read().
 + *
 + * Never blocks. The descriptor is put into non-blocking mode on first use and
 + * left that way, which is what any reader driven by uloop wants: uloop says
@@ -229,8 +390,8 @@ index 71ccc81..7e81e5f 100644
 +ubus_lua_read_fd(lua_State *L)
 +{
 +	char buf[4096];
-+	int idx = lua_isnumber(L, 1) ? 1 : 2;
-+	int fd = luaL_checkint(L, idx);
++	int idx = ubus_lua_fd_index(L);
++	int fd = ubus_lua_fd_arg(L, idx);
 +	int want = luaL_optint(L, idx + 1, (int)sizeof(buf));
 +	int flags;
 +	ssize_t n;
@@ -271,30 +432,31 @@ index 71ccc81..7e81e5f 100644
 +/*
 + * ubus.close_fd(fd) — or conn:close_fd(fd), the same table is both.
 + *
-+ * A descriptor handed to a callback is the callback's to close, and Lua has no
-+ * way to do it: io.* wants a FILE*, and posix and nixio are not on every
-+ * device. Without this the only way to release one is to end the process, which
-+ * for a daemon reading the log is not a way at all.
++ * Also fd:close(). The object would close the descriptor when it is collected;
++ * this releases it now, which a daemon that reads the log for days wants rather
++ * than waiting for the collector. Closing an object twice is harmless and
++ * answers false.
 + */
 +static int
 +ubus_lua_close_fd(lua_State *L)
 +{
-+	int idx = lua_isnumber(L, 1) ? 1 : 2;
-+	int fd = luaL_checkint(L, idx);
-+
-+	if (fd < 0) {
-+		lua_pushboolean(L, 0);
-+		return 1;
-+	}
-+	lua_pushboolean(L, close(fd) == 0);
++	lua_pushboolean(L, ubus_lua_fd_close(L, ubus_lua_fd_index(L)) == 0);
 +
 +	return 1;
 +}
 +
++static const luaL_Reg ubus_fd[] = {
++	{ "getfd", ubus_lua_fd_getfd },
++	{ "read", ubus_lua_read_fd },
++	{ "close", ubus_lua_close_fd },
++	{ "__gc", ubus_lua_fd_gc },
++	{ NULL, NULL },
++};
++
  static void
  ubus_event_handler(struct ubus_context *ctx, struct ubus_event_handler *ev,
  			const char *type, struct blob_attr *msg)
-@@ -1181,6 +1361,9 @@ static const luaL_Reg ubus[] = {
+@@ -1259,6 +1543,9 @@ static const luaL_Reg ubus[] = {
  	{ "signatures", ubus_lua_signatures },
  	{ "call", ubus_lua_call },
  	{ "call_async", ubus_lua_call_async },
@@ -304,3 +466,17 @@ index 71ccc81..7e81e5f 100644
  	{ "close", ubus_lua__gc },
  	{ "listen", ubus_lua_listen },
  	{ "send", ubus_lua_send },
+@@ -1284,6 +1571,13 @@ luaopen_ubus(lua_State *L)
+ 	luaL_register(L, NULL, ubus);
+ 	lua_pop(L, 1);
+ 
++	/* the descriptor object handed to call_async callbacks */
++	luaL_newmetatable(L, FDMETANAME);
++	lua_pushvalue(L, -1);
++	lua_setfield(L, -2, "__index");
++	luaL_register(L, NULL, ubus_fd);
++	lua_pop(L, 1);
++
+ 	/* create module */
+ 	luaL_register(L, MODNAME, ubus);
+ 

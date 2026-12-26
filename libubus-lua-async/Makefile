@@ -35,8 +35,9 @@
 # pinned to the base package's rather than to a branch.
 #
 # On the three patches: 100- is the asynchronous invoke and 110- hands out the
-# file descriptor a request answered with, plus the three functions Lua needs
-# to do anything with one — read_fd, close_fd and blob_decode. Both are offered
+# file descriptor a request answered with, as an object that closes itself when
+# collected (:read, :close, :getfd for uloop.fd_add), plus read_fd, close_fd and
+# blob_decode, which Lua needs to do anything with one. Both are offered
 # upstream together (github.com/openwrt/ubus#26, branch lua-async on
 # ddimension/ubus); 110- sits on top of 100- and does not stand without it.
 #
@@ -71,7 +72,7 @@ PKG_VERSION:=2026.11.23~faa929a7
 # functions; the module holds the context by pointer only and calls none of
 # them, so it loads against the older libubus. Still a mismatch, and the first
 # place to look if ubus.so misbehaves on 25.12.
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://git.openwrt.org/project/ubus.git
@@ -107,8 +108,9 @@ define Package/libubus-lua-async/description
 The stock Lua binding plus conn:call_async(object, method, params, callback
 [, timeout_seconds]): the request goes to the uloop the connection is already
 attached to and the call returns at once. The callback runs exactly once with
-(result_or_nil, status) — status is 0 on success and UBUS_STATUS_TIMEOUT (7)
-when the deadline passed. Everything the stock binding does is unchanged.
+(result_or_nil, status, fd_or_nil) — status is 0 on success and
+UBUS_STATUS_TIMEOUT (7) when the deadline passed; fd is the descriptor a method
+answered with, if any. Everything the stock binding does is unchanged.
 endef
 
 TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include

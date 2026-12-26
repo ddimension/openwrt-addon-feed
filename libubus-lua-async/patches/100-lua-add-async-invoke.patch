@@ -1,32 +1,139 @@
 From: Andre Valentin <avalentin@marcant.net>
 Subject: [PATCH] lua: add an asynchronous invoke
 
-conn:call() runs ubus_invoke(), which spins its own event loop until the
-answer arrives. Inside a daemon that already runs uloop this stalls
-everything else it is doing — timers, sockets, other callbacks — for as
-long as the peer takes to answer. One 'ubus call file exec sleep 5'
-freezes the whole process for five seconds; measured on an OpenWrt access
-point where the same process also answers RADIUS, that is five seconds in
-which no station can associate.
+conn:call() runs ubus_invoke(), which spins its own event loop until the answer
+arrives. In a daemon that already runs uloop this stalls everything else it is
+doing — timers, sockets, other callbacks — for as long as the peer takes.
 
-conn:call_async(object, method, params, callback [, timeout]) hands the
-request to the uloop the connection is already attached to and returns
-immediately. The callback runs exactly once with (result_or_nil, status).
+conn:call_async(object, method, params, callback [, timeout]) hands the request
+to the uloop the connection is already attached to and returns immediately. The
+callback runs exactly once with (result_or_nil, status).
 
-libubus provides no deadline for an asynchronous request, so each call
-carries its own uloop timeout; on expiry the request is aborted and the
-callback is told with UBUS_STATUS_TIMEOUT. ubus_abort_request() does not
-run complete_cb, so exactly one of the two paths frees the state, guarded
-by a done flag.
+lua/test_async.lua shows the difference by counting timer ticks across both,
+and demonstrates the deadline. On an ipq807x access point:
 
-The callback is invoked through lua_pcall, not lua_call: this runs from a
-uloop callback, and an error thrown out of it would longjmp past libubus'
-own bookkeeping.
+  blocking call: 0 timer ticks while it ran
+  deferred call: 107 timer ticks while it ran, status 0
+  timed out as expected, status 7 (UBUS_STATUS_TIMEOUT is 7)
 
-Signed-off-by: Andre Valentin <avalentin@marcant.net>
+What this is for: the same process answers RADIUS for hostapd there, and with
+macaddr_acl=2 the access point stays silent until that answer is in. Every
+blocking ubus call was a window in which no station could associate.
+
+What libubus leaves to the caller and this has to get right:
+
+ - There is no deadline on an asynchronous request. A peer that never answers
+   keeps it on the pending list forever, so each call carries its own uloop
+   timeout and reports UBUS_STATUS_TIMEOUT. It defaults to the connection's
+   timeout, the same one the synchronous path uses.
+ - ubus_abort_request() does not run complete_cb, it only unlinks the request.
+   Exactly one of the two paths therefore frees the state, guarded by a flag.
+ - The callback goes through lua_pcall, not lua_call: it runs from a uloop
+   callback, and an error thrown out of there would longjmp past libubus' own
+   bookkeeping.
+ - The connection can go before the call does. conn:close(), or a conn that
+   is collected, frees the context, and a call left pending would then fire
+   its timer and unlink its request from freed memory. Each connection keeps
+   its pending calls on a list, and closing it drops them first, without a
+   callback.
+ - A callback can close its connection while libubus is still working on
+   that context below it: in the reply processing, or in the poll of a
+   lookup that another call waits on. Closing the connection from inside
+   a callback therefore takes the context off uloop at once and frees it
+   from a uloop timeout; the call whose lookup it interrupted answers
+   UBUS_STATUS_CONNECTION_FAILED.
+ - ubus_lookup_id() polls the socket, and libubus delivers the replies of
+   other requests while it does, so another call's callback can run inside
+   it and refill the connection's blob buffer through its own call_async().
+   The object is therefore looked up before the parameters are formatted;
+   conn:call() gets the same order, since an asynchronous callback can now
+   run inside its lookup too.
+
+A method that sends several replies hands the callback the last one;
+conn:call() returns them all, and is the one to use for such a method.
+
+Tested on the host under valgrind against a private ubusd: a call pending
+on a connection that is closed or collected; a call whose lookup runs
+another call's callback that issues a third, which before this went out
+with the third call's parameters; and a call whose lookup runs a callback
+that closes the connection.
+
+Signed-off-by: André Valentin <avalentin@marcant.net>
 ---
+ lua/test_async.lua |  61 +++++++++
+ lua/ubus.c         | 315 ++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 369 insertions(+), 7 deletions(-)
+ create mode 100755 lua/test_async.lua
+
+diff --git a/lua/test_async.lua b/lua/test_async.lua
+new file mode 100755
+index 0000000..b960e9e
+--- /dev/null
++++ b/lua/test_async.lua
+@@ -0,0 +1,61 @@
++#!/usr/bin/env lua
++
++-- conn:call_async() compared with conn:call().
++--
++-- The synchronous invoke runs its own event loop until the answer arrives, so
++-- everything else the process is doing waits. The asynchronous one hands the
++-- request to the uloop the connection is already attached to and returns; the
++-- callback runs later, from that loop.
++--
++-- Run it and watch the tick counter: it stays at zero across the blocking
++-- call and keeps climbing across the deferred one.
++
++local ubus = require "ubus"
++local uloop = require "uloop"
++
++uloop.init()
++
++local conn = ubus.connect()
++if not conn then
++	error("Failed to connect to ubus")
++end
++
++local ticks = 0
++local timer
++timer = uloop.timer(function()
++	ticks = ticks + 1
++	timer:set(10)
++end, 10)
++
++-- something that takes a moment; 'file' is provided by rpcd
++local slow = { command = "sleep", params = { "1" } }
++
++ticks = 0
++conn:call("file", "exec", slow)
++print(string.format("blocking call: %d timer ticks while it ran", ticks))
++
++-- call_async() answers nil and a status when the request never went out (no
++-- such object, say); the callback is then never called and uloop.run() below
++-- would wait forever
++local function sent(ok, status)
++	if not ok then
++		io.stderr:write(string.format("call_async failed, status %s\n", tostring(status)))
++		os.exit(1)
++	end
++end
++
++ticks = 0
++sent(conn:call_async("file", "exec", slow, function(result, status)
++	print(string.format("deferred call: %d timer ticks while it ran, status %d",
++		ticks, status))
++
++	-- and the deadline: 3 seconds for a call that takes 5
++	sent(conn:call_async("file", "exec", { command = "sleep", params = { "5" } },
++		function(_, code)
++			print(string.format("timed out as expected, status %d (UBUS_STATUS_TIMEOUT is 7)",
++				code))
++			uloop.cancel()
++		end, 3))
++end))
++
++uloop.run()
 diff --git a/lua/ubus.c b/lua/ubus.c
-index 0729b11..71ccc81 100644
+index 7611fb0..cd58f27 100644
 --- a/lua/ubus.c
 +++ b/lua/ubus.c
 @@ -14,9 +14,11 @@
@@ -41,7 +148,80 @@ index 0729b11..71ccc81 100644
  #include <lauxlib.h>
  #include <lua.h>
  
-@@ -740,6 +742,191 @@ ubus_lua_call(lua_State *L)
+@@ -25,10 +27,18 @@
+ 
+ static lua_State *state;
+ 
++/* a context whose free waits for a uloop timeout, see ubus_lua_free_ctx() */
++struct ubus_lua_ctx_free {
++	struct uloop_timeout timeout;
++	struct ubus_context *ctx;
++};
++
+ struct ubus_lua_connection {
+ 	int timeout;
+ 	struct blob_buf buf;
+ 	struct ubus_context *ctx;
++	struct list_head async_calls;
++	struct ubus_lua_ctx_free *deferred_free;
+ };
+ 
+ struct ubus_lua_object {
+@@ -255,16 +265,21 @@ ubus_lua_connect(lua_State *L)
+ 	int timeout = luaL_optint(L, 2, 30);
+ 
+ 	if ((c = lua_newuserdata(L, sizeof(*c))) != NULL &&
++		(c->deferred_free = calloc(1, sizeof(*c->deferred_free))) != NULL &&
+ 		(c->ctx = ubus_connect(sockpath)) != NULL)
+ 	{
+ 		ubus_add_uloop(c->ctx);
+ 		c->timeout = timeout;
+ 		memset(&c->buf, 0, sizeof(c->buf));
++		INIT_LIST_HEAD(&c->async_calls);
+ 		luaL_getmetatable(L, METANAME);
+ 		lua_setmetatable(L, -2);
+ 		return 1;
+ 	}
+ 
++	if (c)
++		free(c->deferred_free);
++
+ 	/* NB: no errors from ubus_connect() yet */
+ 	lua_pushnil(L);
+ 	lua_pushinteger(L, UBUS_STATUS_UNKNOWN_ERROR);
+@@ -677,21 +692,25 @@ ubus_lua_call(lua_State *L)
+ 	const char *func = luaL_checkstring(L, 3);
+ 
+ 	luaL_checktype(L, 4, LUA_TTABLE);
+-	blob_buf_init(&c->buf, 0);
+ 
+-	if (!ubus_lua_format_blob_array(L, &c->buf, true))
++	/* before formatting, for the reason given at ubus_lua_call_async() */
++	rv = ubus_lookup_id(c->ctx, path, &id);
++	if (!rv && !c->ctx)
++		rv = UBUS_STATUS_CONNECTION_FAILED;
++
++	if (rv)
+ 	{
+ 		lua_pushnil(L);
+-		lua_pushinteger(L, UBUS_STATUS_INVALID_ARGUMENT);
++		lua_pushinteger(L, rv);
+ 		return 2;
+ 	}
+ 
+-	rv = ubus_lookup_id(c->ctx, path, &id);
++	blob_buf_init(&c->buf, 0);
+ 
+-	if (rv)
++	if (!ubus_lua_format_blob_array(L, &c->buf, true))
+ 	{
+ 		lua_pushnil(L);
+-		lua_pushinteger(L, rv);
++		lua_pushinteger(L, UBUS_STATUS_INVALID_ARGUMENT);
+ 		return 2;
+ 	}
+ 
+@@ -709,6 +728,279 @@ ubus_lua_call(lua_State *L)
  	return lua_gettop(L) - top;
  }
  
@@ -62,12 +242,58 @@ index 0729b11..71ccc81 100644
 + *
 + * ubus_abort_request() does not run complete_cb — it only unlinks the request —
 + * so exactly one of the two paths frees the state, guarded by ->done.
++ *
++ * Each pending call is also on its connection's async_calls list, because the
++ * connection can go before the call does: conn:close() or a collected conn
++ * frees the context, and a call left behind would then fire its timer and
++ * unlink its request from the freed context's list. ubus_lua__gc() drops every
++ * call still on the list first, without running its callback, since by then
++ * there is nobody to answer.
 + */
++
++/*
++ * Set while an asynchronous callback runs. Such a callback can run inside
++ * libubus — from the reply processing, or from the poll of a lookup that
++ * another call is waiting on — and may close its connection there. The
++ * context must then outlive the code below it on the stack, so the close
++ * takes it off uloop at once and frees it from a uloop timeout instead.
++ */
++static int ubus_lua_cb_depth;
++
++static void
++ubus_lua_ctx_free_cb(struct uloop_timeout *t)
++{
++	struct ubus_lua_ctx_free *f = container_of(t, struct ubus_lua_ctx_free, timeout);
++
++	ubus_free(f->ctx);
++	free(f);
++}
++
++/*
++ * f is allocated with the connection, so that a close inside a callback never
++ * has to fall back to freeing at once for want of memory.
++ */
++static void
++ubus_lua_free_ctx(struct ubus_context *ctx, struct ubus_lua_ctx_free *f)
++{
++	if (ubus_lua_cb_depth) {
++		/* no more input for a connection Lua no longer has */
++		uloop_fd_delete(&ctx->sock);
++		f->ctx = ctx;
++		f->timeout.cb = ubus_lua_ctx_free_cb;
++		uloop_timeout_set(&f->timeout, 0);
++		return;
++	}
++
++	free(f);
++	ubus_free(ctx);
++}
 +
 +struct ubus_lua_async_call {
 +	struct ubus_request req;
 +	struct uloop_timeout timeout;
 +	struct ubus_context *ctx;
++	struct list_head list;
 +	int cb_ref;
 +	int result_ref;
 +	bool done;
@@ -82,6 +308,8 @@ index 0729b11..71ccc81 100644
 +		return;
 +	call->done = true;
 +	uloop_timeout_cancel(&call->timeout);
++	/* off the list before Lua runs: the callback may close the connection */
++	list_del(&call->list);
 +
 +	lua_getglobal(L, "__ubus_cb_async");
 +	lua_rawgeti(L, -1, call->cb_ref);
@@ -102,14 +330,32 @@ index 0729b11..71ccc81 100644
 +		 * thrown out of here would longjmp past libubus' own bookkeeping
 +		 * and take the process with it.
 +		 */
++		ubus_lua_cb_depth++;
 +		if (lua_pcall(L, 2, 0, 0) != 0) {
 +			fprintf(stderr, "ubus: async callback failed: %s\n",
 +				lua_tostring(L, -1));
 +			lua_pop(L, 1);
 +		}
++		ubus_lua_cb_depth--;
 +	} else {
 +		lua_pop(L, 1);
 +	}
++
++	lua_getglobal(L, "__ubus_cb_async");
++	luaL_unref(L, -1, call->cb_ref);
++	if (call->result_ref != LUA_NOREF)
++		luaL_unref(L, -1, call->result_ref);
++	lua_pop(L, 1);
++
++	free(call);
++}
++
++static void
++ubus_lua_async_drop(lua_State *L, struct ubus_lua_async_call *call)
++{
++	uloop_timeout_cancel(&call->timeout);
++	ubus_abort_request(call->ctx, &call->req);
++	list_del(&call->list);
 +
 +	lua_getglobal(L, "__ubus_cb_async");
 +	luaL_unref(L, -1, call->cb_ref);
@@ -130,7 +376,12 @@ index 0729b11..71ccc81 100644
 +	if (!msg)
 +		return;
 +
-+	/* a second reply would leak the first */
++	/*
++	 * A method may send several replies; the callback gets the last one.
++	 * conn:call() returns them all, so a caller that needs every reply of
++	 * such a method should use that. Dropping the earlier ref keeps it from
++	 * leaking.
++	 */
 +	lua_getglobal(L, "__ubus_cb_async");
 +	if (call->result_ref != LUA_NOREF)
 +		luaL_unref(L, -1, call->result_ref);
@@ -160,7 +411,9 @@ index 0729b11..71ccc81 100644
 + *
 + * Returns true when the request is on its way. The callback is invoked exactly
 + * once, from uloop, with (result_or_nil, status); status is UBUS_STATUS_OK on
-+ * success and UBUS_STATUS_TIMEOUT when the deadline passed.
++ * success and UBUS_STATUS_TIMEOUT when the deadline passed. The exception is a
++ * connection closed or collected first: its pending calls are dropped without
++ * a callback.
 + */
 +static int
 +ubus_lua_call_async(lua_State *L)
@@ -177,6 +430,27 @@ index 0729b11..71ccc81 100644
 +	luaL_checktype(L, 5, LUA_TFUNCTION);
 +	timeout = luaL_optint(L, 6, c->timeout);
 +
++	if (!c->ctx) {
++		lua_pushnil(L);
++		lua_pushinteger(L, UBUS_STATUS_CONNECTION_FAILED);
++		return 2;
++	}
++
++	/*
++	 * Look up before formatting: ubus_lookup_id() polls the socket, so the
++	 * completion of another call can run in it and, through its own
++	 * call_async(), refill c->buf. Formatted first, this request would go
++	 * out with that call's parameters.
++	 */
++	rv = ubus_lookup_id(c->ctx, path, &id);
++	if (!rv && !c->ctx)
++		rv = UBUS_STATUS_CONNECTION_FAILED;	/* closed by a callback in it */
++	if (rv) {
++		lua_pushnil(L);
++		lua_pushinteger(L, rv);
++		return 2;
++	}
++
 +	blob_buf_init(&c->buf, 0);
 +	lua_pushvalue(L, 4);
 +	if (!ubus_lua_format_blob_array(L, &c->buf, true)) {
@@ -186,13 +460,6 @@ index 0729b11..71ccc81 100644
 +		return 2;
 +	}
 +	lua_pop(L, 1);
-+
-+	rv = ubus_lookup_id(c->ctx, path, &id);
-+	if (rv) {
-+		lua_pushnil(L);
-+		lua_pushinteger(L, rv);
-+		return 2;
-+	}
 +
 +	call = calloc(1, sizeof(*call));
 +	if (!call) {
@@ -220,6 +487,7 @@ index 0729b11..71ccc81 100644
 +	call->req.data_cb = ubus_lua_async_data_cb;
 +	call->req.complete_cb = ubus_lua_async_complete_cb;
 +	call->timeout.cb = ubus_lua_async_timeout_cb;
++	list_add(&call->list, &c->async_calls);
 +	if (timeout > 0)
 +		uloop_timeout_set(&call->timeout, timeout * 1000);
 +
@@ -233,7 +501,24 @@ index 0729b11..71ccc81 100644
  static void
  ubus_event_handler(struct ubus_context *ctx, struct ubus_event_handler *ev,
  			const char *type, struct blob_attr *msg)
-@@ -993,6 +1180,7 @@ static const luaL_Reg ubus[] = {
+@@ -941,11 +1233,15 @@ static int
+ ubus_lua__gc(lua_State *L)
+ {
+ 	struct ubus_lua_connection *c = luaL_checkudata(L, 1, METANAME);
++	struct ubus_lua_async_call *call, *tmp;
+ 
+ 	blob_buf_free(&c->buf);
+ 	if (c->ctx != NULL)
+ 	{
+-		ubus_free(c->ctx);
++		/* calls still pending would outlive the context, see above */
++		list_for_each_entry_safe(call, tmp, &c->async_calls, list)
++			ubus_lua_async_drop(L, call);
++		ubus_lua_free_ctx(c->ctx, c->deferred_free);
+ 		memset(c, 0, sizeof(*c));
+ 	}
+ 
+@@ -962,6 +1258,7 @@ static const luaL_Reg ubus[] = {
  	{ "complete_deferred_request", ubus_lua_complete_deferred_request },
  	{ "signatures", ubus_lua_signatures },
  	{ "call", ubus_lua_call },
@@ -241,7 +526,7 @@ index 0729b11..71ccc81 100644
  	{ "close", ubus_lua__gc },
  	{ "listen", ubus_lua_listen },
  	{ "send", ubus_lua_send },
-@@ -1059,5 +1247,9 @@ luaopen_ubus(lua_State *L)
+@@ -1028,5 +1325,9 @@ luaopen_ubus(lua_State *L)
  	/* create the publisher table - notifications of new subs */
  	lua_createtable(L, 1, 0);
  	lua_setglobal(L, "__ubus_cb_publisher");
