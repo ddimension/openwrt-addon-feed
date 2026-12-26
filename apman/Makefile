@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=apman
-PKG_VERSION:=68
+PKG_VERSION:=69
 # 2: the source is the same agent commit; the packaging was wrong. Five lua
 # modules were listed by name and the sixth, apman-syslog.lua, was not — so
 # 62-r1 installs an agent whose syslog module is missing.
@@ -25,8 +25,8 @@ PKG_LICENSE:=GPL-2.0-only
 # entry.
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/ddimension/apman-agent.git
-PKG_SOURCE_VERSION:=69765f4d13930124eeefd4dab0361a847aabc1db
-PKG_MIRROR_HASH:=5dab95dfc357ef444e1dec0b073c5405bd680c677bbe02e2b707880585f4e9d5
+PKG_SOURCE_VERSION:=779aff1f335abd2875314e7091476255fe641ded
+PKG_MIRROR_HASH:=0ecc4342d257a9004cba1e6c1ed35925691c098360d77535d910e87ab503537b
 
 include $(INCLUDE_DIR)/package.mk
 
