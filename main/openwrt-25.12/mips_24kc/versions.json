@@ -1,0 +1,191 @@
+{
+ "apman-68-r1.apk": {
+  "built": 1790465714,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "apman",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 59995,
+  "version": "68-r1"
+ },
+ "csync2-2026.05.26~253bfc48-r1.apk": {
+  "built": 1779820667,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "csync2",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 53499,
+  "version": "2026.05.26~253bfc48-r1"
+ },
+ "homesync-7-r3.apk": {
+  "built": 1791067671,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "homesync",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 4286,
+  "version": "7-r3"
+ },
+ "librsync-2.3.4-r2.apk": {
+  "built": 1676783288,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "librsync",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 23172,
+  "version": "2.3.4-r2"
+ },
+ "libubus-lua-async-2026.06.28~24864e78-r2.apk": {
+  "built": 1782658016,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "libubus-lua-async",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 8704,
+  "version": "2026.06.28~24864e78-r2"
+ },
+ "libubus-lua-async-2026.11.23~faa929a7-r1.apk": {
+  "built": 1795458475,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "libubus-lua-async",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 8846,
+  "version": "2026.11.23~faa929a7-r1"
+ },
+ "lua-mosquitto-0.4.1.9.1-r2.apk": {
+  "built": 1614154220,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "lua-mosquitto",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 6930,
+  "version": "0.4.1.9.1-r2"
+ },
+ "lua-mosquitto-0.4.1.9.1-r3.apk": {
+  "built": 1793634099,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "lua-mosquitto",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 6930,
+  "version": "0.4.1.9.1-r3"
+ },
+ "luacurl-0.3.13-r1.apk": {
+  "built": 1614496756,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "luacurl",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 63363,
+  "version": "0.3.13-r1"
+ },
+ "luacurl-0.3.13-r2.apk": {
+  "built": 1619873852,
+  "commit": "368bb7888e5d945a385c0c2d8d440e7cf8f68e2e",
+  "name": "luacurl",
+  "published": "2026-12-26T11:21:09Z",
+  "run": "51821894661",
+  "size": 63431,
+  "version": "0.3.13-r2"
+ },
+ "nsca-ng-1.7-r1.apk": {
+  "built": 1770658816,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "nsca-ng",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 17248,
+  "version": "1.7-r1"
+ },
+ "snapclient-mptcp-0.35.0-r1.apk": {
+  "built": 1788590478,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "snapclient-mptcp",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 312343,
+  "version": "0.35.0-r1"
+ },
+ "snapclient-mptcp-0.35.0-r2.apk": {
+  "built": 1788646360,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "snapclient-mptcp",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 308582,
+  "version": "0.35.0-r2"
+ },
+ "snapclient-mptcp-0.35.0-r3.apk": {
+  "built": 1797700346,
+  "commit": "368bb7888e5d945a385c0c2d8d440e7cf8f68e2e",
+  "name": "snapclient-mptcp",
+  "published": "2026-12-26T11:21:09Z",
+  "run": "51821894661",
+  "size": 309332,
+  "version": "0.35.0-r3"
+ },
+ "snapserver-mptcp-0.35.0-r1.apk": {
+  "built": 1788590478,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "snapserver-mptcp",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 588789,
+  "version": "0.35.0-r1"
+ },
+ "snapserver-mptcp-0.35.0-r2.apk": {
+  "built": 1788646360,
+  "commit": "18576a75fe0831ce91eab772bb215d1cb174e4dd",
+  "name": "snapserver-mptcp",
+  "published": "2026-12-20T09:01:44Z",
+  "run": "50467694880",
+  "size": 585623,
+  "version": "0.35.0-r2"
+ },
+ "snapserver-mptcp-0.35.0-r3.apk": {
+  "built": 1797700346,
+  "commit": "368bb7888e5d945a385c0c2d8d440e7cf8f68e2e",
+  "name": "snapserver-mptcp",
+  "published": "2026-12-26T11:21:09Z",
+  "run": "51821894661",
+  "size": 582584,
+  "version": "0.35.0-r3"
+ },
+ "usb-relay-hid-2.2.0.1-r0.apk": {
+  "built": 1654260555,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "usb-relay-hid",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 5503,
+  "version": "2.2.0.1-r0"
+ },
+ "wpad-ieee8021x-1-r3.apk": {
+  "built": 1791067671,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "wpad-ieee8021x",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 1713,
+  "version": "1-r3"
+ },
+ "wpad-saeradh2e-2026.08.07~831364bf-r3.apk": {
+  "built": 1786108253,
+  "commit": "4e390a884173e2dbd0f4086da31f26f1f953e7a2",
+  "name": "wpad-saeradh2e",
+  "published": "2026-10-04T21:47:41Z",
+  "run": "37193874748",
+  "size": 921949,
+  "version": "2026.08.07~831364bf-r3"
+ },
+ "wpad-saeradh2e-2026.12.03~96e58eab-r1.apk": {
+  "built": 1796323727,
+  "commit": "368bb7888e5d945a385c0c2d8d440e7cf8f68e2e",
+  "name": "wpad-saeradh2e",
+  "published": "2026-12-26T11:21:09Z",
+  "run": "51821894661",
+  "size": 1025869,
+  "version": "2026.12.03~96e58eab-r1"
+ }
+}

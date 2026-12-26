@@ -1,0 +1,167 @@
+Package: apman
+Version: 68-r1
+Depends: collectd-mod-lua, libc, libubox-lua, libubus-lua-async, lua, lua-cjson, lua-md5, lua-mosquitto, luasocket
+Provides: apman-any
+Source: /feed/apman
+License: GPL-2.0-only
+Section: admin
+Maintainer: Andre Valentin <avalentin@marcant.net>
+Architecture: all
+Installed-Size: 190048
+Description: AP Management and statistics via collectd
+
+Package: csync2
+Version: 2026.05.26~253bfc48-r1
+Depends: libc, libgnutls, librsync, libsqlite3-0
+Provides: csync2-any
+Source: /feed/csync2
+License: GPL-2.0-or-later
+Section: net
+Maintainer: André Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 107905
+Description: csync2 synchronization tool
+
+Package: homesync
+Version: 7-r3
+Depends: alsa-utilskmod-usb-audio, libc
+Provides: homesync-any
+Source: /feed/homesync
+License: GPL-2.0-only
+Section: sound
+Maintainer: Andre Valentin <avalentin@marcant.net>
+Architecture: all
+Installed-Size: 7261
+Description: Turns the device into a synchronised multiroom speaker: a UCI front end for the Snapcast client that starts one snapclient instance per configured server, plus a USB hotplug hook that restarts playback when a USB sound card appears or disappears.
+
+Package: librsync
+Version: 2.3.4-r2
+Depends: libbz2-1.0, libc, libpopt0, zlib
+Provides: librsync-any
+Source: /feed/librsync
+License: LGPL-2.1-or-later
+Section: libs
+URL: https://github.com/librsync/librsync
+Maintainer: André Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 53372
+Description: librsync implements the rolling-checksum algorithm of remote file synchronization that was popularized by the rsync utility and is used in rproxy. This algorithm transfers the differences between 2 files without needing both files on the same system.
+
+Package: libubus-lua-async
+Version: 2026.11.23~faa929a7-r1
+Depends: libc, liblua5.1.5, libubus20261123
+Provides: libubus-lua=2026.11.23~faa929a7-r1, libubus-lua-async-any
+Source: /feed/libubus-lua-async
+License: LGPL-2.1
+Section: libs
+URL: https://git.openwrt.org/project/ubus.git
+Maintainer: Andre Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 20503
+Description: The stock Lua binding plus conn:call_async(object, method, params, callback [, timeout_seconds]): the request goes to the uloop the connection is already attached to and the call returns at once. The callback runs exactly once with (result_or_nil, status) — status is 0 on success and UBUS_STATUS_TIMEOUT (7) when the deadline passed. Everything the stock binding does is unchanged.
+
+Package: lua-mosquitto
+Version: 0.4.1.9.1-r3
+Depends: libc, libmosquitto-ssl, lua
+Provides: lua-mosquitto-any
+Source: /feed/lua-mosquitto
+License: MIT
+Section: lang
+URL: https://github.com/flukso/lua-mosquitto
+Maintainer: André Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 16412
+Description: Mosquitto based MQTT ( http://mqtt.org/ ) client library for Lua. MQTT is a popular network communication protocol working by "publish/subscribe" model.
+
+Package: luacurl
+Version: 0.3.13-r1
+Depends: libc, libcurl4, liblua5.1.5
+Provides: luacurl-any
+Source: /feed/luacurl
+License: MIT
+Section: lang
+URL: https://github.com/Lua-cURL/Lua-cURLv3
+Maintainer: A. Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 151891
+Description: Lua-cURL is aiming for a full-fledged libcurl binding (easy/multi/share interface) to the functionality of Lua
+
+Package: nsca-ng
+Version: 1.7-r1
+Depends: confuse, libc, libev, libopenssl3
+Provides: nsca-ng-any
+Source: /feed/nsca-ng
+License: BSD-2-Clause
+Section: admin
+URL: https://github.com/weiss/nsca-ng
+Maintainer: A. Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 33705
+Description: The client half of NSCA-ng: send_nsca submits passive check results to a remote Nagios/Icinga over TLS with a per-client pre-shared key. Used by wwand-apntest to report its verdicts.
+
+Package: snapclient-mptcp
+Version: 0.35.0-r2
+Depends: alsa-lib, libatomic1, libc, libflac, libogg0, libopus, libsoxr, libstdcpp6, libvorbisidec
+Provides: snapclient-mptcp-any
+Source: /feed/snapcast-mptcp
+License: GPL-3.0-or-later
+Section: sound
+URL: https://github.com/ddimension/snapcast
+CPE-ID: cpe:/a:badaix:snapcast
+Maintainer: Szabolcs Hubai <szab.hu@gmail.com>, David Andreoletti <david@andreoletti.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 722317
+Description: Synchronous audio player - Snapcast with Multipath TCP support Snapcast is a multi-room client-server audio player, where all clients are time synchronized with the server to play perfectly synced audio. This variant is built from the ddimension/snapcast MPTCP fork: snapserver and snapclient create their stream sockets with IPPROTO_MPTCP when the kernel supports it, so audio survives the loss of a network path (e.g. WiFi handover) without a reconnect. This package contains the Snapcast client (MPTCP variant).
+
+Package: snapserver-mptcp
+Version: 0.35.0-r2
+Depends: alsa-lib, libatomic1, libc, libexpat, libflac, libogg0, libopus, libsoxr, libstdcpp6, libvorbis
+Provides: snapserver-mptcp-any
+Source: /feed/snapcast-mptcp
+License: GPL-3.0-or-later
+Section: sound
+URL: https://github.com/ddimension/snapcast
+CPE-ID: cpe:/a:badaix:snapcast
+Maintainer: Szabolcs Hubai <szab.hu@gmail.com>, David Andreoletti <david@andreoletti.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 1506867
+Description: Synchronous audio player - Snapcast with Multipath TCP support Snapcast is a multi-room client-server audio player, where all clients are time synchronized with the server to play perfectly synced audio. This variant is built from the ddimension/snapcast MPTCP fork: snapserver and snapclient create their stream sockets with IPPROTO_MPTCP when the kernel supports it, so audio survives the loss of a network path (e.g. WiFi handover) without a reconnect. This package contains the Snapcast server (MPTCP variant).
+
+Package: usb-relay-hid
+Version: 2.2.0.1-r0
+Depends: libc, libusb-compat4
+Provides: usb-relay-hid-any
+Source: /feed/usb-relay-hid
+License: GPL-2.0
+Section: net
+Maintainer: A. Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 16439
+Description: Controll hid usb relays
+
+Package: wpad-ieee8021x
+Version: 1-r3
+Depends: libc, wpa-supplicant
+Provides: wpad-ieee8021x-any
+Source: /feed/wpad-ieee8021x
+License: GPL-2.0-only
+Section: net
+Maintainer: Andre Valentin <avalentin@marcant.net>
+Architecture: all
+Installed-Size: 2562
+Description: Adds an `ieee8021x` netifd protocol that authenticates a wired interface through wpa_supplicant's ubus interface. Put the wpa_supplicant config file somewhere such as /etc/wpad and point the interface's `wpad_config` option at it.
+
+Package: wpad-saeradh2e
+Version: 2026.08.07~831364bf-r3
+Depends: hostapd-common, libblobmsg-json20261127, libc, libnl-tiny1, libopenssl-legacy, libopenssl3, libubus20261123, libucode20261009, libudebug, ucode, ucode-mod-fs, ucode-mod-nl80211, ucode-mod-rtnl, ucode-mod-ubus, ucode-mod-uloop
+Provides: hostapd=2026.08.07~831364bf-r3, wpa-supplicant=2026.08.07~831364bf-r3, wpad-saeradh2e-any
+Source: /feed/wpad-saeradh2e
+License: BSD-3-Clause
+Section: net
+URL: https://w1.fi/
+CPE-ID: cpe:/a:w1.fi:hostapd
+Maintainer: Andre Valentin <avalentin@marcant.net>
+Architecture: arm_cortex-a7_neon-vfpv4
+Installed-Size: 1843260
+Description: The full featured IEEE 802.1x/WPA/EAP/RADIUS Authenticator and Supplicant built against OpenSSL, with additional patches that make SAE usable with a password from a RADIUS server: - hash-to-element works with a RADIUS supplied password, so WPA3 with per-station keys is no longer restricted to the hunting and pecking loop - an SAE Password Identifier can be looked up from the RADIUS server (sae_password_radius=1) - the credential a station used is reported as identity= and sae_password_id= in the STA info and in the AP-STA-CONNECTED event
+
