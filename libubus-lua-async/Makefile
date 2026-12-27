@@ -35,8 +35,9 @@
 # pinned to the base package's rather than to a branch.
 #
 # On the three patches: 100- is the asynchronous invoke and 110- hands out the
-# file descriptor a request answered with, plus the three functions Lua needs
-# to do anything with one — read_fd, close_fd and blob_decode. Both are offered
+# file descriptor a request answered with, as an object that closes itself when
+# collected (:read, :close, :getfd for uloop.fd_add), plus read_fd, close_fd and
+# blob_decode, which Lua needs to do anything with one. Both are offered
 # upstream together (github.com/openwrt/ubus#26, branch lua-async on
 # ddimension/ubus); 110- sits on top of 100- and does not stand without it.
 #
@@ -59,13 +60,12 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libubus-lua-async
 PKG_VERSION:=2026.06.28~24864e78
-# 2: the source is the same commit, only our patch set changed — 110- came
-# along and the module gained read_fd, close_fd and blob_decode. PKG_VERSION
-# names the upstream commit and must not move for that; PKG_RELEASE is what
-# says the package built from it is a different package. Without bumping it,
-# opkg on a device sees the same version string and never installs the new one,
-# and two builds that call themselves the same thing hold different code.
-PKG_RELEASE:=2
+# PKG_RELEASE counts changes to our patch set on the same source commit. It must
+# move when only the patches change: opkg/apk on a device sees the same version
+# string otherwise and never installs the new one.
+# 3: 100- and 110- as on main, after the review of ubus#26. The source stays at
+# 24864e78, the ubus that openwrt-25.12 pins.
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://git.openwrt.org/project/ubus.git
@@ -101,8 +101,9 @@ define Package/libubus-lua-async/description
 The stock Lua binding plus conn:call_async(object, method, params, callback
 [, timeout_seconds]): the request goes to the uloop the connection is already
 attached to and the call returns at once. The callback runs exactly once with
-(result_or_nil, status) — status is 0 on success and UBUS_STATUS_TIMEOUT (7)
-when the deadline passed. Everything the stock binding does is unchanged.
+(result_or_nil, status, fd_or_nil) — status is 0 on success and
+UBUS_STATUS_TIMEOUT (7) when the deadline passed; fd is the descriptor a method
+answered with, if any. Everything the stock binding does is unchanged.
 endef
 
 TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
