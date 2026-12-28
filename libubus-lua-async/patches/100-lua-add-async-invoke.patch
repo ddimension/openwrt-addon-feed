@@ -31,11 +31,15 @@ What libubus leaves to the caller and this has to get right:
  - The callback goes through lua_pcall, not lua_call: it runs from a uloop
    callback, and an error thrown out of there would longjmp past libubus' own
    bookkeeping.
- - The connection can go before the call does. conn:close(), or a conn that
-   is collected, frees the context, and a call left pending would then fire
-   its timer and unlink its request from freed memory. Each connection keeps
-   its pending calls on a list, and closing it drops them first, without a
-   callback.
+ - The connection must not be collected under a call. Lua may run the
+   collector in any allocation, also in those that parse the reply of that
+   very call, and would free the context together with the message being
+   parsed. Each pending call therefore holds a reference to its connection,
+   and a script that drops conn still gets its callback.
+ - conn:close() frees the context all the same, and a call left pending
+   would then fire its timer and unlink its request from freed memory. Each
+   connection keeps its pending calls on a list, and closing it drops them
+   first, without a callback.
  - A callback can close its connection while libubus is still working on
    that context below it: in the reply processing, or in the poll of a
    lookup that another call waits on. Closing the connection from inside
@@ -53,7 +57,9 @@ A method that sends several replies hands the callback the last one;
 conn:call() returns them all, and is the one to use for such a method.
 
 Tested on the host under valgrind against a private ubusd: a call pending
-on a connection that is closed or collected; a call whose lookup runs
+on a connection that is closed; calls with a 200-entry reply on a
+connection nobody refers to any more, which without the reference read
+freed memory in ubus_lua_parse_blob(); a call whose lookup runs
 another call's callback that issues a third, which before this went out
 with the third call's parameters; and a call whose lookup runs a callback
 that closes the connection.
@@ -61,8 +67,8 @@ that closes the connection.
 Signed-off-by: André Valentin <avalentin@marcant.net>
 ---
  lua/test_async.lua |  61 +++++++++
- lua/ubus.c         | 315 ++++++++++++++++++++++++++++++++++++++++++++-
- 2 files changed, 369 insertions(+), 7 deletions(-)
+ lua/ubus.c         | 325 ++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 379 insertions(+), 7 deletions(-)
  create mode 100755 lua/test_async.lua
 
 diff --git a/lua/test_async.lua b/lua/test_async.lua
@@ -133,7 +139,7 @@ index 0000000..b960e9e
 +
 +uloop.run()
 diff --git a/lua/ubus.c b/lua/ubus.c
-index 7611fb0..cd58f27 100644
+index 0729b11..3e013d4 100644
 --- a/lua/ubus.c
 +++ b/lua/ubus.c
 @@ -14,9 +14,11 @@
@@ -189,7 +195,7 @@ index 7611fb0..cd58f27 100644
  	/* NB: no errors from ubus_connect() yet */
  	lua_pushnil(L);
  	lua_pushinteger(L, UBUS_STATUS_UNKNOWN_ERROR);
-@@ -677,21 +692,25 @@ ubus_lua_call(lua_State *L)
+@@ -708,21 +723,25 @@ ubus_lua_call(lua_State *L)
  	const char *func = luaL_checkstring(L, 3);
  
  	luaL_checktype(L, 4, LUA_TTABLE);
@@ -221,7 +227,7 @@ index 7611fb0..cd58f27 100644
  		return 2;
  	}
  
-@@ -709,6 +728,279 @@ ubus_lua_call(lua_State *L)
+@@ -740,6 +759,289 @@ ubus_lua_call(lua_State *L)
  	return lua_gettop(L) - top;
  }
  
@@ -243,12 +249,17 @@ index 7611fb0..cd58f27 100644
 + * ubus_abort_request() does not run complete_cb — it only unlinks the request —
 + * so exactly one of the two paths frees the state, guarded by ->done.
 + *
-+ * Each pending call is also on its connection's async_calls list, because the
-+ * connection can go before the call does: conn:close() or a collected conn
-+ * frees the context, and a call left behind would then fire its timer and
-+ * unlink its request from the freed context's list. ubus_lua__gc() drops every
-+ * call still on the list first, without running its callback, since by then
-+ * there is nobody to answer.
++ * Each pending call holds a reference to its connection: Lua may collect in
++ * any allocation, also in the ones that parse a reply for this very call, and
++ * a conn nobody else refers to would take the context, the call and the
++ * message being parsed with it. A script may therefore forget the conn and
++ * still gets its callback.
++ *
++ * Each pending call is also on its connection's async_calls list, because
++ * conn:close() frees the context all the same, and a call left behind would
++ * then fire its timer and unlink its request from the freed context's list.
++ * ubus_lua__gc() drops every call still on the list first, without running its
++ * callback, since by then there is nobody to answer.
 + */
 +
 +/*
@@ -294,6 +305,7 @@ index 7611fb0..cd58f27 100644
 +	struct uloop_timeout timeout;
 +	struct ubus_context *ctx;
 +	struct list_head list;
++	int conn_ref;
 +	int cb_ref;
 +	int result_ref;
 +	bool done;
@@ -345,6 +357,7 @@ index 7611fb0..cd58f27 100644
 +	luaL_unref(L, -1, call->cb_ref);
 +	if (call->result_ref != LUA_NOREF)
 +		luaL_unref(L, -1, call->result_ref);
++	luaL_unref(L, -1, call->conn_ref);
 +	lua_pop(L, 1);
 +
 +	free(call);
@@ -361,6 +374,7 @@ index 7611fb0..cd58f27 100644
 +	luaL_unref(L, -1, call->cb_ref);
 +	if (call->result_ref != LUA_NOREF)
 +		luaL_unref(L, -1, call->result_ref);
++	luaL_unref(L, -1, call->conn_ref);
 +	lua_pop(L, 1);
 +
 +	free(call);
@@ -412,8 +426,8 @@ index 7611fb0..cd58f27 100644
 + * Returns true when the request is on its way. The callback is invoked exactly
 + * once, from uloop, with (result_or_nil, status); status is UBUS_STATUS_OK on
 + * success and UBUS_STATUS_TIMEOUT when the deadline passed. The exception is a
-+ * connection closed or collected first: its pending calls are dropped without
-+ * a callback.
++ * connection closed first: its pending calls are dropped without a callback. A
++ * pending call keeps its connection from being collected.
 + */
 +static int
 +ubus_lua_call_async(lua_State *L)
@@ -478,8 +492,10 @@ index 7611fb0..cd58f27 100644
 +		return 2;
 +	}
 +
-+	/* the callback is anchored only after the invoke can no longer fail */
++	/* both are anchored only after the invoke can no longer fail */
 +	lua_getglobal(L, "__ubus_cb_async");
++	lua_pushvalue(L, 1);
++	call->conn_ref = luaL_ref(L, -2);
 +	lua_pushvalue(L, 5);
 +	call->cb_ref = luaL_ref(L, -2);
 +	lua_pop(L, 1);
@@ -501,7 +517,7 @@ index 7611fb0..cd58f27 100644
  static void
  ubus_event_handler(struct ubus_context *ctx, struct ubus_event_handler *ev,
  			const char *type, struct blob_attr *msg)
-@@ -941,11 +1233,15 @@ static int
+@@ -972,11 +1274,15 @@ static int
  ubus_lua__gc(lua_State *L)
  {
  	struct ubus_lua_connection *c = luaL_checkudata(L, 1, METANAME);
@@ -518,7 +534,7 @@ index 7611fb0..cd58f27 100644
  		memset(c, 0, sizeof(*c));
  	}
  
-@@ -962,6 +1258,7 @@ static const luaL_Reg ubus[] = {
+@@ -993,6 +1299,7 @@ static const luaL_Reg ubus[] = {
  	{ "complete_deferred_request", ubus_lua_complete_deferred_request },
  	{ "signatures", ubus_lua_signatures },
  	{ "call", ubus_lua_call },
@@ -526,7 +542,7 @@ index 7611fb0..cd58f27 100644
  	{ "close", ubus_lua__gc },
  	{ "listen", ubus_lua_listen },
  	{ "send", ubus_lua_send },
-@@ -1028,5 +1325,9 @@ luaopen_ubus(lua_State *L)
+@@ -1059,5 +1366,9 @@ luaopen_ubus(lua_State *L)
  	/* create the publisher table - notifications of new subs */
  	lua_createtable(L, 1, 0);
  	lua_setglobal(L, "__ubus_cb_publisher");

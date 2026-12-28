@@ -72,7 +72,7 @@ PKG_VERSION:=2026.11.23~faa929a7
 # functions; the module holds the context by pointer only and calls none of
 # them, so it loads against the older libubus. Still a mismatch, and the first
 # place to look if ubus.so misbehaves on 25.12.
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://git.openwrt.org/project/ubus.git
