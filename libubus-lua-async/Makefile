@@ -65,7 +65,8 @@ PKG_VERSION:=2026.06.28~24864e78
 # string otherwise and never installs the new one.
 # 3: 100- and 110- as on main, after the review of ubus#26. The source stays at
 # 24864e78, the ubus that openwrt-25.12 pins.
-PKG_RELEASE:=3
+# 4: 100- and 110- as on main r3, a pending call holds its connection.
+PKG_RELEASE:=4
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://git.openwrt.org/project/ubus.git
