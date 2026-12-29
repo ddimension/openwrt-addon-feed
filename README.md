@@ -129,6 +129,45 @@ Same SDK containers and the same checks as CI. The mandatory
 
 New package: add it to `.github/ci/packages`, or say in its README why not.
 
+### `libubus-lua-async` is not the same on both branches
+
+Each branch pins the ubus commit its target OpenWrt pins, and only the patches
+are shared:
+
+| Branch | ubus source | Matches |
+|---|---|---|
+| `main` | `2026.11.23~faa929a7` | OpenWrt `main` (snapshot) |
+| `stable` | `2026.06.28~24864e78` | `openwrt-25.12` |
+
+So **never** run `scripts/stable-take.sh libubus-lua-async` (or `--all`): it
+would bring the snapshot's ubus source to stable. Instead, on `stable`:
+
+1. Copy only `patches/100-*` and `patches/110-*` from `main`; leave
+   `PKG_VERSION`, `PKG_SOURCE_DATE`, `PKG_SOURCE_VERSION` and `PKG_MIRROR_HASH`
+   as they are.
+2. Check that 090, 100 and 110 apply to `24864e78` without fuzz.
+3. Bump `PKG_RELEASE` and add a line to the comment above it. The release
+   numbers of the two branches are independent.
+
+100 and 110 are the commits of
+[openwrt/ubus#26](https://github.com/openwrt/ubus/pull/26) (branch `lua-async`
+on `ddimension/ubus`). When that branch changes, regenerate both from its head.
+
+### Trying a stable build on a device before the release
+
+A push to `stable` publishes nothing, but its run keeps the packages as
+artifacts, `repo-<release>-<arch>` (GitHub deletes them after 30 days):
+
+```sh
+gh run download <run-id> -R ddimension/openwrt-addon-feed \
+  -n repo-openwrt-25.12-aarch64_cortex-a53 -D <empty directory>
+```
+
+Install on one device, let it run for a night, then the others one by one, then
+`scripts/release-stable.sh`. Keep the previous packages on the device for the
+way back if they were never published either: the channel only has released
+versions.
+
 ## CI
 
 Runners, workflows, the gh-pages publisher and the release flow:

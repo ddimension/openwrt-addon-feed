@@ -1,20 +1,28 @@
 # CI- und Build-Infrastruktur (Addon-Feed)
 
-Alles läuft auf **eigenen self-hosted Runnern**. `ddimension` ist ein
-User-Account, keine Org → Runner sind **repo-scoped**; ein Runner kann nicht
-zwei Repos bedienen. Deshalb hat dieses Repo seine **eigenen** CTs (bei der
-Aufteilung am 2026-10-04 drei der elf), angelegt wie im Modem-Feed beschrieben,
-nur mit `--repo https://github.com/ddimension/openwrt-addon-feed`:
+Alles läuft auf **eigenen self-hosted Runnern**, einem gemeinsamen Pool für
+dieses Repo und `ddimension/openwrt-repo` (seit 2026-12-28): zehn VMs, n401, n402,
+n404–n409, n411 und n412. `ddimension` ist ein User-Account, keine Org, Runner
+sind dort repo-scoped. Der **Pool-Modus** umgeht das: Ein freier Runner fragt
+beide Repos ab, registriert sich dort, wo ein Job wartet, baut genau diesen einen
+Job und meldet sich wieder ab.
+
+- **Eine leere Runner-Liste ist normal.** Freie Runner sind nirgends angemeldet;
+  zu sehen ist einer nur, während er für das Repo arbeitet.
+- Die Repos teilen sich die Kapazität. Ein Push im Modem-Feed stellt dort 16
+  Builds neu in die Schlange und verlängert die Läufe hier.
+- Umstellen, Stand ansehen, neue Runner:
+  `~/projects/containers/openwrt-runner/README.md`, Abschnitt „Pool-Modus“
+  (`pool-switch.sh`, `qm-create-runner.sh --repo <url>,<url>`). Nur VMs, ein CT
+  bliebe nach dem ersten Job aus.
 
 ```bash
-cd ~/projects/containers/openwrt-runner && ./mkimg
-./pct-create-runner.sh --storage lvm-thin --ctid <id> --name <name> \
-  --repo https://github.com/ddimension/openwrt-addon-feed \
-  --token-file github-token --docker --data 80 --ip <CIDR> --gw <GW>
-gh api repos/ddimension/openwrt-addon-feed/actions/runners   # online? Label openwrt?
+for r in openwrt-addon-feed openwrt-repo; do
+  gh api repos/ddimension/$r/actions/runners --jq '.runners[]|"\(.name) busy=\(.busy)"'
+done
 ```
 
-Die harten Regeln für die CTs (nie privilegiert, `ulimit`-Fix im Image, niemals
+Die harten Regeln für Runner-CTs (nie privilegiert, `ulimit`-Fix im Image, niemals
 `dockerd` von Hand, statische IP, `--data`-Volume, GitHub-PAT statt Docker-PAT)
 stehen ausführlich in `.github/ci/README.md` des Modem-Feeds — sie gelten hier
 unverändert.
@@ -51,6 +59,8 @@ Die teuren Ketten liegen jetzt hier: `snapcast-mptcp` → boost, beide
 `wpad`-Varianten → hostapd, `apman` → collectd (gnutls, libmicrohttpd),
 `nsca-ng` → openssl. Dafür läuft dieses Repo selten (apman: 1 Commit in 30
 Tagen). `timeout-minutes: 420` ist Kopffreiheit, kein Ziel.
+Ein Build braucht je nach Runner und Architektur knapp 2 bis 5 Stunden,
+zum Beispiel `openwrt-25.12`/`mipsel_24kc` am 2026-12-29 4 h 51 min. Lange Laufzeit allein heißt also nicht, dass er hängt.
 
 ## Fallstricke, die wir mitgenommen haben
 

@@ -37,6 +37,11 @@ Commit/push only when asked.
   all-or-nothing: on `FAILED` it touches no Makefile — read `$LOGDIR/hashes.txt`.
 - One commit per bump, Makefile and hash together: the old Makefile breaks on
   the new tarball.
+- **`libubus-lua-async` differs between the branches** (each pins the ubus of its
+  OpenWrt). Never `stable-take.sh` it: copy patches 100/110 only and bump
+  `PKG_RELEASE` on stable. Steps in `README.md`.
+- Before a release, try the stable run's artifacts on one device overnight
+  (`README.md`, "Trying a stable build on a device").
 - `heatingrod` is not built by CI (rust host toolchain, ~35-45 GB build dir);
   `pcie_mhi` and `python3-edlclient` do not live here at all.
 
@@ -58,6 +63,8 @@ Commit/push only when asked.
   and `docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x <scripts>`.
 - Anything big: test locally first,
   `RELEASES=snapshot ARCHS=x86_64 PACKAGES="<pkg>" scripts/local-build.sh`.
+- The runners are a pool shared with openwrt-repo; an empty runner list is
+  normal, and a push there slows the builds here (`.github/ci/README.md`).
 - Expect long legs: `snapcast-mptcp` drags boost, both wpad variants build
   hostapd, `apman` pulls collectd. The SDK tree is thrown away per run, so every
   leg builds those from scratch (timeout 420 min).
