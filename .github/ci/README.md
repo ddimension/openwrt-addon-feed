@@ -91,8 +91,9 @@ zum Beispiel `openwrt-25.12`/`mipsel_24kc` am 2026-12-29 4 h 51 min. Lange Laufz
 - **SDK-Download über mehrere Hosts:** die OpenWrt-Hosts fallen pfadweise aus
   (2026-12-31: `downloads.cdn.openwrt.org` HTTP 500 für `snapshots/`,
   `downloads.openwrt.org` hing dort). Der Entrypoint probiert um `setup.sh`
-  herum CDN, die Mirrors des Pfads (nummerierte Releases: halifax, garr;
-  `snapshots/`: ustc), den Origin zuletzt, je zweimal. `setup.sh` prüft
+  herum CDN, die Mirrors des Pfads (nur nummerierte Releases: halifax, garr;
+  für `snapshots/` gibt es keinen, ustc leitet dort per 301 auf den Origin um),
+  den Origin zuletzt, je zweimal. `setup.sh` prüft
   `sha256sums` gegen die GPG-Signatur, ein Mirror kann nichts unterschieben.
   Derselbe Block steht im wwand-Feed (`ddimension/openwrt-repo`); Änderungen in
   beide Kopien.
