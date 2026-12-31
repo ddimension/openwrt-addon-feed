@@ -31,6 +31,7 @@ push there only what is there.
 | `wpad-ieee8021x` | `ieee8021x` netifd protocol: wired 802.1X through wpa_supplicant's ubus interface | same | local (`files/`) | ✓ |
 | `wpad-saeradh2e` | OpenWrt's full/OpenSSL wpad plus our SAE-over-RADIUS patches (also in [ddimension/hostapd](https://github.com/ddimension/hostapd) `sae-radius-h2e`) | same | OpenWrt `hostapd` + patches | ✓ |
 | `heatingrod` | PV-surplus heating rod controller, Rust ([heatingrod/README.md](heatingrod/README.md)) | same | bundled snapshot of [heatingrod-controller](https://github.com/ddimension/heatingrod-controller) | — |
+| `honeypot` | honeypot sensor (decoy ports) and the enforcer of its ban list in nftables; also builds on Debian ([honeypot/README.md](honeypot/README.md)) | `hp-sensor`, `hp-enforcer` | [ddimension/honeypot-autoban](https://github.com/ddimension/honeypot-autoban) | ✓ |
 
 `heatingrod` is deliberately not built by CI: it compiles a Rust host toolchain
 from source (~35–45 GB of build directory). Build it on demand with
