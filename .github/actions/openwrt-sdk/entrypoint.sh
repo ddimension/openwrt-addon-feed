@@ -23,6 +23,10 @@ group "bash setup.sh"
 # snapshot containers don't ship with the SDK to save bandwidth
 # run setup.sh to download and extract the SDK
 #
+# ddimension: the image of a numbered release ships the SDK AND still has
+# setup.sh, but no keys/ any more -- running it again would download the SDK a
+# second time and then fail at the signature. So only when the SDK is missing.
+#
 # ddimension: one host after the other instead of one try at FILE_HOST. On
 # 2026-12-31 downloads.cdn.openwrt.org answered 500 for snapshots/ and was fast
 # for releases/25.12-SNAPSHOT/, while downloads.openwrt.org stalled on exactly
@@ -35,7 +39,9 @@ group "bash setup.sh"
 # sha256sums. setup.sh deletes keys/ after importing them, so a retry gets a copy
 # back; a half-downloaded archive is removed, wget would otherwise save the next
 # one as NAME.1 and sha256sum -c would check the broken file.
-if [ -f setup.sh ]; then
+if [ -x scripts/feeds ]; then
+	echo ">> SDK ist im Image enthalten, kein Download"
+elif [ -f setup.sh ]; then
 	# Order: the CDN (OpenWrt's own way to carry the load), the outside mirrors
 	# of the path, the origin last so it is spared.
 	sdk_mirrors=""

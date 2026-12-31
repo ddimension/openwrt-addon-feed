@@ -1,0 +1,15 @@
+# SDK image per release: <release of the matrix> <tag suffix of ghcr.io/openwrt/sdk>
+#
+# Read by .github/workflows/build.yml and scripts/local-build.sh. A release that
+# is not listed uses its own name as the suffix; `snapshot` has none.
+#
+# Numbered releases, not the release branch: the image of a numbered release
+# ships the SDK, the image of the branch (openwrt-25.12 -> 25.12-SNAPSHOT) and
+# of snapshot downloads ~380 MB from downloads.openwrt.org on every leg. On
+# 2026-12-31 that download failed for whole matrices, and no mirror carries
+# 25.12-SNAPSHOT.
+#
+# The price: base and feeds are the ones of that release. Raise it when OpenWrt
+# publishes the next 25.12.x: .github/workflows/sdk-release.yml checks weekly
+# and opens an issue.
+openwrt-25.12 v25.12.7

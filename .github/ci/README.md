@@ -83,6 +83,11 @@ zum Beispiel `openwrt-25.12`/`mipsel_24kc` am 2026-12-29 4 h 51 min. Lange Laufz
   älteren Laufs baut, publiziert aber nicht — sonst rollte er den Kanal zurück.
   Bei stable gilt das Äquivalent für Tags: der Tag muss noch auf dem Commit des
   Laufs stehen und das neueste Release sein.
+- **25.12 baut mit dem SDK eines nummerierten Releases** (`.github/ci/sdk-tags`,
+  derzeit 25.12.7): dessen Image enthält das SDK, der Download entfällt. Basis
+  und Feeds sind damit auf diesem Release festgehalten; erscheint das nächste
+  25.12.x, die Datei anheben — `sdk-release.yml` prüft das wöchentlich und legt
+  je neuem Release ein Issue an. `snapshot` lädt weiterhin (nächster Punkt).
 - **SDK-Download über mehrere Hosts:** die OpenWrt-Hosts fallen pfadweise aus
   (2026-12-31: `downloads.cdn.openwrt.org` HTTP 500 für `snapshots/`,
   `downloads.openwrt.org` hing dort). Der Entrypoint probiert um `setup.sh`

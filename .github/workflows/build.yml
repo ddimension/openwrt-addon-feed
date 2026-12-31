@@ -99,6 +99,22 @@ jobs:
           echo "PACKAGES=$pkgs" >> "$GITHUB_ENV"
           echo "channel $FEED_CHANNEL, packages: $pkgs"
 
+      # Which SDK image a release builds with (.github/ci/sdk-tags, which
+      # scripts/local-build.sh reads too). Numbered release images ship the SDK,
+      # the others download it from OpenWrt on every leg.
+      - name: SDK image
+        env:
+          RELEASE: ${{ matrix.release }}
+          PKGARCH: ${{ matrix.arch }}
+        run: |
+          tag="$PKGARCH"
+          if [ "$RELEASE" != snapshot ]; then
+            suffix="$(awk -v r="$RELEASE" '$1 == r { print $2; exit }' .github/ci/sdk-tags)"
+            tag="$PKGARCH-${suffix:-$RELEASE}"
+          fi
+          echo "SDK_TAG=$tag" >> "$GITHUB_ENV"
+          echo "SDK image tag: $tag"
+
       # make -j inside the SDK container. nproc reports the node's cores there:
       # the runner CT's cgroup quota is invisible inside the nested container
       # (own cgroup namespace -> cpu.max = max), so the SDK would overshoot by a
@@ -128,7 +144,7 @@ jobs:
       - name: Build packages
         uses: ./.github/actions/openwrt-sdk
         env:
-          ARCH: ${{ matrix.arch }}${{ matrix.release != 'snapshot' && format('-{0}', matrix.release) || '' }}
+          ARCH: ${{ env.SDK_TAG }}
           # The SDK image comes from ghcr.io (action default; CONTAINER would be
           # the UNTAGGED image — the action appends :$ARCH itself), and nothing
           # else is pulled — no docker.io, no buildkit, no binfmt.

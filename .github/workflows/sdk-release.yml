@@ -1,0 +1,25 @@
+# Weekly: has OpenWrt published a newer release than .github/ci/sdk-tags pins?
+# Opens one issue per new release; changes and builds nothing.
+name: sdk-release
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    # GitHub's runner, not our pool: a build can hold that for hours.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: .github/ci/check-sdk-release.sh --issue
+        env:
+          GH_TOKEN: ${{ github.token }}

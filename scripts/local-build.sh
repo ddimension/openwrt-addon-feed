@@ -37,7 +37,11 @@ fail=0
 for rel in $RELEASES; do
 	for arch in $ARCHS; do
 		tag=$arch
-		[ "$rel" != "snapshot" ] && tag="$arch-$rel"
+		if [ "$rel" != "snapshot" ]; then
+			# same SDK image as CI
+			suffix=$(awk -v r="$rel" '$1 == r { print $2; exit }' .github/ci/sdk-tags)
+			tag="$arch-${suffix:-$rel}"
+		fi
 		vol="addon-sdk-$rel-$arch"
 		mkdir -p "$LOGDIR/$rel-$arch" && chmod 777 "$LOGDIR/$rel-$arch"
 		echo "COMBO START: $rel/$arch"
