@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=homesync
 PKG_VERSION:=7
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Andre Valentin <avalentin@marcant.net>
 
@@ -30,13 +30,15 @@ include $(INCLUDE_DIR)/package.mk
 # scripts; busybox ip does not have it.
 # >=0.32.0: that is where snapclient learned the positional server URL
 # the init script passes (older releases only take --host/--port).
+# EXTRA_DEPENDS needs commas and a version constraint for every entry;
+# without the commas the build silently joins them into one bogus name.
 # Note: opkg-based releases (<= 24.10) ignore EXTRA_DEPENDS - this feed
 # publishes apk repositories only.
 define Package/homesync
   SECTION:=sound
   CATEGORY:=Sound
   TITLE:=Synchronised multiroom speaker setup (Snapcast client)
-  EXTRA_DEPENDS:=alsa-utils kmod-usb-audio kmod-usb-hid ip-full snapclient-mptcp (>=0.32.0)
+  EXTRA_DEPENDS:=alsa-utils (>=1), kmod-usb-audio (>=5), kmod-usb-hid (>=5), ip-full (>=5), snapclient-mptcp (>=0.32.0)
   PKGARCH:=all
 endef
 
